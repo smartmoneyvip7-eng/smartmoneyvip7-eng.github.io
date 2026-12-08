@@ -1,0 +1,56 @@
+name: Deploy site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick and unpack site
+        run: |
+          set -euo pipefail
+          mapfile -t zips < <(ls -1 ./*.zip)
+          echo "zips in repo: ${#zips[@]}"
+          for f in "${zips[@]}"; do echo "  $f  committed $(git log -1 --format=%ci -- "$f")"; done
+          if [ "${#zips[@]}" -ne 1 ]; then
+            echo "::warning::more than one zip in the repo; this workflow picks the most recently committed one. Delete the stale zips."
+          fi
+          pick=""; pickts=0
+          for f in "${zips[@]}"; do
+            ts="$(git log -1 --format=%ct -- "$f")"
+            if [ "$ts" -ge "$pickts" ]; then pickts="$ts"; pick="$f"; fi
+          done
+          behind="$(git rev-list --count "$(git log -1 --format=%H -- "$pick")"..HEAD)"
+          echo "zip: $pick (commits behind HEAD: $behind)"
+          if [ "$behind" -gt 3 ]; then
+            echo "::error::newest zip $pick is $behind commits old; refusing to redeploy a stale build"
+            exit 1
+          fi
+          mkdir -p _site
+          unzip -q -o "$pick" -d _site
+          test -f _site/index.html
+          echo "files: $(find _site -type f | wc -l)"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
