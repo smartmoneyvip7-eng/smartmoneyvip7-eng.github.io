@@ -18,9 +18,11 @@ jobs:
       - name: Unpack site
         run: |
           mkdir -p _site
-          unzip -q -o site-build.zip -d _site
+          z="$(ls -1 ./*.zip | head -1)"
+          echo "zip: $z"
+          unzip -q -o "$z" -d _site
           test -f _site/index.html
-          find _site -type f | wc -l
+          echo "files: $(find _site -type f | wc -l)"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
